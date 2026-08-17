@@ -1,8 +1,8 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 local LocalPlayer = Players.LocalPlayer
 
--- Bắt sự kiện khi bạn bấm Chuột Trái (Mouse1)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if gameProcessed then return end
     
@@ -10,25 +10,34 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
         local character = LocalPlayer.Character
         if not character then return end
         
+        local rootPart = character:FindFirstChild("HumanoidRootPart")
         local tool = character:FindFirstChildOfClass("Tool")
         
-        -- Chỉ kích hoạt Silent Aim khi đang cầm Bomb/Gold Bomb/C4
         if tool and (tool.Name:lower():find("bomb") or tool.Name:lower():find("gold") or tool.Name:lower():find("c4")) then
             
-            -- Tìm khớp nối cánh tay phải của nhân vật
-            local rightShoulder = character:FindFirstChild("Right Shoulder", true) or character:FindFirstChild("RightShoulder", true)
-            
-            if rightShoulder then
-                -- 1. SILENT AIM: Bẻ cánh tay cầm bomb chĩa thẳng xuống chân (-90 độ)
-                rightShoulder.C0 = CFrame.new(1, 0.5, 0) * CFrame.Angles(-math.rad(90), 0, 0)
-                
-                -- 2. Trả cánh tay về tư thế bình thường sau 0.1 giây (Màn hình/Camera hoàn toàn không bị ảnh hưởng)
-                task.delay(0.1, function()
-                    if rightShoulder then
-                        rightShoulder.C0 = CFrame.new(1, 0.5, 0) * CFrame.Angles(0, 0, 0)
+            -- Lắng nghe ngay khoảnh khắc Bomb rơi ra Workspace
+            local connection
+            connection = Workspace.ChildAdded:Connect(function(child)
+                -- Kiểm tra xem vật thể mới xuất hiện có phải là quả Bomb vừa thả không
+                if child.Name:lower():find("bomb") or child.Name:lower():find("gold") or child:FindFirstChild("Handle") then
+                    local handle = child:FindFirstChild("Handle") or child
+                    if handle:IsA("BasePart") then
+                        task.wait() -- Đợi 1 tick chuẩn của engine
+                        
+                        -- Ép Bomb Teleport về chính xác dưới chân 100% bất chấp Shiftlock
+                        if rootPart then
+                            handle.CFrame = CFrame.new(rootPart.Position - Vector3.new(0, 2.5, 0))
+                            handle.Velocity = Vector3.new(0, -100, 0) -- Hút thẳng xuống đất
+                        end
                     end
-                end)
-            end
+                    connection:Disconnect() -- Hủy sự kiện sau khi xử lý xong
+                end
+            end)
+            
+            -- Tự ngắt kết nối sau 0.5s để tránh rác RAM nếu không thả bomb
+            task.delay(0.5, function()
+                if connection then connection:Disconnect() end
+            end)
             
         end
     end
