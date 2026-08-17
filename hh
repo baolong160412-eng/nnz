@@ -1,9 +1,9 @@
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
-local Mouse = LocalPlayer:GetMouse()
 
--- Hook hoặc can thiệp vào vị trí bấm của chuột
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if gameProcessed then return end
     
@@ -14,30 +14,43 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
         local rootPart = character:FindFirstChild("HumanoidRootPart")
         local tool = character:FindFirstChildOfClass("Tool")
         
-        -- Kiểm tra nếu đang cầm Bomb
+        -- Chỉ xử lý khi cầm Bomb
         if tool and (tool.Name:lower():find("bomb") or tool.Name:lower():find("gold") or tool.Name:lower():find("c4")) then
-            if rootPart then
-                -- 1. Bẻ khớp tay xuống đất (Tạo animation thả dưới chân)
-                local rightShoulder = character:FindFirstChild("Right Shoulder", true) or character:FindFirstChild("RightShoulder", true)
-                if rightShoulder then
-                    rightShoulder.C0 = CFrame.new(1, -0.5, 0) * CFrame.Angles(-math.rad(120), 0, 0)
+            
+            -- Lắng nghe ngay khi Bomb văng ra Workspace
+            task.spawn(function()
+                local bombPart = nil
+                local timer = 0
+                
+                -- Tìm quả Bomb trong 0.2s đầu
+                while timer < 0.2 and not bombPart do
+                    for _, obj in pairs(Workspace:GetChildren()) do
+                        if (obj.Name:lower():find("bomb") or obj.Name:lower():find("gold")) and not obj:IsDescendantOf(character) then
+                            bombPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+                            break
+                        end
+                    end
+                    timer = timer + task.wait()
                 end
                 
-                -- 2. Đẩy gia tốc rơi của Bomb ngay dưới chân (Không đụng đến Camera/Shiftlock)
-                task.spawn(function()
-                    local handle = tool:FindFirstChild("Handle")
-                    if handle then
-                        handle.CFrame = CFrame.new(rootPart.Position - Vector3.new(0, 3, 0))
-                    end
-                end)
-                
-                -- 3. Trả lại tư thế tay ban đầu (Màn hình mượt 100%, không bị rung)
-                task.delay(0.08, function()
-                    if rightShoulder then
-                        rightShoulder.C0 = CFrame.new(1, 0.5, 0) * CFrame.Angles(0, 0, 0)
-                    end
-                end)
-            end
+                -- NẾU TÌM THẤY BOMB: DÁN CHẶT VÀO CHÂN
+                if bombPart and rootPart then
+                    -- 1. Tạo mối nối vật lý dán cứng Bomb vào dưới chân
+                    local weld = Instance.new("WeldConstraint")
+                    weld.Part0 = rootPart
+                    weld.Part1 = bombPart
+                    weld.Parent = bombPart
+                    
+                    -- 2. Ép vị trí Bomb nằm cố định ngay dưới chân
+                    bombPart.CFrame = rootPart.CFrame * CFrame.new(0, -3, 0)
+                    
+                    -- 3. Hủy mối nối sau 0.3s (để bomb nổ/hoạt động bình thường)
+                    task.delay(0.3, function()
+                        if weld then weld:Destroy() end
+                    end)
+                end
+            end)
+            
         end
     end
 end)
